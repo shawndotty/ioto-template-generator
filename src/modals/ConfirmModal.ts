@@ -1,6 +1,11 @@
 import { App, Modal, Setting } from "obsidian";
 import { t } from "../lang/helpers";
 
+export interface ConfirmModalOptions {
+	confirmLabel?: string;
+	cancelLabel?: string;
+}
+
 /**
  * 通用二分确认（Plan-20261018-105535 §4.5）。
  *
@@ -15,6 +20,7 @@ export class ConfirmModal extends Modal {
 		private title: string,
 		private message: string,
 		private onResolve: (ok: boolean) => void,
+		private options: ConfirmModalOptions = {},
 	) {
 		super(app);
 	}
@@ -26,12 +32,16 @@ export class ConfirmModal extends Modal {
 		new Setting(this.contentEl)
 			.addButton((btn) =>
 				btn
-					.setButtonText(t("MAP_EDIT_DIRTY_CANCEL"))
+					.setButtonText(
+						this.options.cancelLabel ?? t("MAP_EDIT_DIRTY_CANCEL"),
+					)
 					.onClick(() => this.finish(false)),
 			)
 			.addButton((btn) =>
 				btn
-					.setButtonText(t("MAP_EDIT_DIRTY_CONFIRM"))
+					.setButtonText(
+						this.options.confirmLabel ?? t("MAP_EDIT_DIRTY_CONFIRM"),
+					)
 					.setWarning()
 					.onClick(() => this.finish(true)),
 			);

@@ -22,14 +22,14 @@ export interface ParseFailure {
 export interface SelectorParseResult {
 	usage: Usage | null;
 	type: TemplateType | null;
-	folderSettings: Record<string, any> | null;
-	noteSettings: Record<string, any> | null;
+	folderSettings: Record<string, unknown> | null;
+	noteSettings: Record<string, unknown> | null;
 	failure: ParseFailure | null;
 }
 
 interface BlockResult {
 	found: boolean;
-	value: Record<string, any> | null;
+	value: Record<string, unknown> | null;
 	raw: string | null;
 	failure: ParseFailure | null;
 }
@@ -146,7 +146,7 @@ export class ScriptEngine {
 	static parseSwitcher(content: string): {
 		usage: Usage | null;
 		type: TemplateType | null;
-		folderSettings: Record<string, any>;
+		folderSettings: Record<string, unknown>;
 	} {
 		let usage: Usage | null = null;
 		let type: TemplateType | null = null;
@@ -198,7 +198,7 @@ export class ScriptEngine {
 		);
 		const useFullPath = pathModeMatch ? pathModeMatch[1] === "true" : false;
 		const defaultTemplate =
-			content.match(/tp\.file\.include\(`\[\[([^$\{]+)\]\]`\)/) ||
+			content.match(/tp\.file\.include\(`\[\[([^${]+)\]\]`\)/) ||
 			content.match(
 				/IOTOLoadTemplate\.load\(\s*tp\s*,\s*app\s*,\s*"([^"]+)"\s*\)/,
 			);
@@ -220,8 +220,8 @@ export class ScriptEngine {
 
 	static generateSelector(
 		usage: Usage,
-		folderSettings: Record<string, any>,
-		noteSettings: Record<string, any>,
+		folderSettings: Record<string, unknown>,
+		noteSettings: Record<string, unknown>,
 	): string {
 		let templates = "";
 		const usedFor = usage?.toLowerCase();
@@ -272,18 +272,26 @@ const onlyUseDateType = !(taskSelectorEnableSubjectTask || taskSelectorEnablePla
 				userVal !== undefined && userVal !== defaultVal
 					? userVal
 					: defaultVal;
-			const isTpl = val?.toString().includes("${");
+			const valText =
+				typeof val === "object" && val !== null
+					? Array.isArray(val)
+						? val.join(",")
+						: "[object Object]"
+					: String(val);
+			const isTpl = valText.includes("${");
 			const isInt = valueType === "integer";
 			if (["string", "file", "path"].includes(valueType)) {
 				templates +=
-					`\t${key}: ` + (isTpl ? `\`${val}\`` : `"${val}"`) + ",\n";
+					`\t${key}: ` +
+					(isTpl ? `\`${valText}\`` : `"${valText}"`) +
+					",\n";
 			} else {
 				templates +=
 					`\t${key}: ` +
 					(isInt
 						? `parseInt(${JSON.stringify(val)})`
 						: isTpl
-							? val.toString().replace(/[$\{\}]/g, "")
+							? valText.replace(/[${}]/g, "")
 							: JSON.stringify(val)) +
 					",\n";
 			}
@@ -323,18 +331,26 @@ const onlyUseDateType = !(taskSelectorEnableSubjectTask || taskSelectorEnablePla
 				userVal !== undefined && userVal !== defaultVal
 					? userVal
 					: defaultVal;
-			const isTpl = val?.toString().includes("${");
+			const valText =
+				typeof val === "object" && val !== null
+					? Array.isArray(val)
+						? val.join(",")
+						: "[object Object]"
+					: String(val);
+			const isTpl = valText.includes("${");
 			const isInt = valueType === "integer";
 			if (["string", "file", "path"].includes(valueType)) {
 				templates +=
-					`\t${key}: ` + (isTpl ? `\`${val}\`` : `"${val}"`) + ",\n";
+					`\t${key}: ` +
+					(isTpl ? `\`${valText}\`` : `"${valText}"`) +
+					",\n";
 			} else {
 				templates +=
 					`\t${key}: ` +
 					(isInt
 						? `parseInt(${JSON.stringify(val)})`
 						: isTpl
-							? val.toString().replace(/[$\{\}]/g, "")
+							? valText.replace(/[${}]/g, "")
 							: JSON.stringify(val)) +
 					",\n";
 			}
@@ -469,7 +485,7 @@ if (!selectedTaskType) {
 				finalAction += `tR += newNoteLink.tR;` + "\n\n";
 
 				break;
-			default:
+			default: {
 				finalAction = `const newNoteLink = await tp.user.IOTOCreateOrOpenNote(tp, tR, folderPath, noteSettings);\n\n`;
 
 				const tdl = `
@@ -488,6 +504,7 @@ if(noteSettings.addLinkToTDL) {
 				finalAction += tdl + "\n\n";
 
 				break;
+			}
 		}
 
 		templates += finalAction;
@@ -497,7 +514,7 @@ if(noteSettings.addLinkToTDL) {
 
 	static generateSwitcher(
 		usage: Usage,
-		folderSettings: Record<string, any>,
+		folderSettings: Record<string, unknown>,
 	): string {
 		let templates = "";
 		const usedFor = usage?.toLowerCase();
@@ -574,7 +591,6 @@ const planName = activeFileFrontmatter?.Plan;`;
 		folderOptions.forEach((opt) => {
 			const userVal = folderSettings[opt.name];
 			const defaultVal = opt.defaultValue;
-			const valueType = opt.valueType;
 			const key = opt.name;
 			const val =
 				userVal !== undefined && userVal !== defaultVal
@@ -583,12 +599,12 @@ const planName = activeFileFrontmatter?.Plan;`;
 
 			switch (key) {
 				case "useFullPath":
-					prefixStr += `const pathMode = ${val}; \nconst prefix = pathMode ? folder : folder.split("/").last();`;
+					prefixStr += `const pathMode = ${String(val)}; \nconst prefix = pathMode ? folder : folder.split("/").last();`;
 					break;
-				case "sharedFrontMatters":
+				case "sharedFrontMatters": {
 					frontmatterStr += `const frontMatter = {\n`;
-					frontmatterStr += '\tProject: \`["${projectName}"]\`,\n';
-					const targetFrontmatter: Record<string, any> = {};
+					frontmatterStr += '\tProject: `["${projectName}"]`,\n';
+					const targetFrontmatter: Record<string, unknown> = {};
 					if (usedFor === "task") {
 						Object.assign(
 							targetFrontmatter,
@@ -617,12 +633,13 @@ const planName = activeFileFrontmatter?.Plan;`;
 
 					frontmatterStr += "};";
 					break;
-				case "switchers":
+				}
+				case "switchers": {
 					let switchersJson = JSON.stringify(val, null, "\t");
 					switchersJson = switchersJson.replace(
 						/"(template|match)":\s*"((?:[^"\\]|\\.)*)"/g,
-						(_, key, val) => {
-							const content = val
+						(_match: string, key: string, value: string) => {
+							const content = value
 								.replace(/\\"/g, '"')
 								.replace(/`/g, "\\`");
 							return `"${key}": \`${content}\``;
@@ -630,6 +647,7 @@ const planName = activeFileFrontmatter?.Plan;`;
 					);
 					switchersStr += `const switchers = ${switchersJson};\n`;
 					break;
+				}
 
 				case "defaultTemplate":
 					defaultLoadExpr =
@@ -657,7 +675,7 @@ if (pendingMeta && pendingMeta.upTask) {
 if (taskMetaStore) delete taskMetaStore[taskMetaKey];\n\n`;
 		} else {
 			templates += `if (subjectName) {
-	frontMatter.Subject = \`["\$\{subjectName\}"]\`;
+	frontMatter.Subject = \`["\${subjectName}"]\`;
 }
 
 if (planName) {
@@ -779,15 +797,16 @@ tR += util.noteFrontMatterCooker(frontMatter, includedNote);`;
 			// The body must stay in sloppy mode: `with` is a SyntaxError in strict
 			// mode. Adding "use strict" here would make every import fail; the
 			// missing-identifier unit test guards that.
+			// eslint-disable-next-line @typescript-eslint/no-implied-eval -- evaluates data-only literals against a stubbed scope
 			const fn = new Function(
 				"__scope",
 				`with(__scope){ return ${sanitized}; }`,
-			);
+			) as (scope: Record<string, unknown>) => unknown;
 			const obj = fn(this.createStubScope(stubs, strict));
 			if (obj && typeof obj === "object") {
 				return {
 					found: true,
-					value: obj as Record<string, any>,
+					value: obj as Record<string, unknown>,
 					raw,
 					failure: null,
 				};
@@ -858,7 +877,7 @@ tR += util.noteFrontMatterCooker(frontMatter, includedNote);`;
 	 * value instead would freeze the script to the current settings.
 	 */
 	private static restoreSourceExpressions(
-		settings: Record<string, any>,
+		settings: Record<string, unknown>,
 		rawObject: string,
 		usage: Usage,
 		level: "Folder" | "Note",
@@ -974,8 +993,8 @@ tR += util.noteFrontMatterCooker(frontMatter, includedNote);`;
 	private static parseSettingsArray(
 		content: string,
 		varName: string,
-	): Record<string, any> {
-		let settings: Record<string, any> = {};
+	): Record<string, unknown> {
+		let settings: Record<string, unknown> = {};
 		const regex = new RegExp(`const\\s+${varName}\\s*=\\s*\\[`, "m");
 		const match = content.match(regex);
 		if (!match || match.index === undefined) return settings;
@@ -983,16 +1002,23 @@ tR += util.noteFrontMatterCooker(frontMatter, includedNote);`;
 		const endObj = this.findMatchingBracket(content, startObj);
 		if (endObj === -1) return settings;
 		const raw = content.substring(startObj, endObj + 1);
-		const sanitized = raw.replace(/`([\s\S]*?)`/g, (_, p1) => {
-			const escaped = p1.replace(/"/g, '\\"').replace(/\n/g, "\\n");
-			return `"${escaped}"`;
-		});
+		const sanitized = raw.replace(
+			/`([\s\S]*?)`/g,
+			(_match: string, p1: string) => {
+				const escaped = p1.replace(/"/g, '\\"').replace(/\n/g, "\\n");
+				return `"${escaped}"`;
+			},
+		);
 		try {
-			const obj = new Function("return " + sanitized)();
+			// eslint-disable-next-line @typescript-eslint/no-implied-eval -- evaluates data-only array literals
+			const factory = new Function("return " + sanitized) as () => unknown;
+			const obj = factory();
 			if (obj && typeof obj === "object") {
-				settings = obj as Record<string, any>;
+				settings = obj as Record<string, unknown>;
 			}
-		} catch {}
+		} catch {
+			// ignore malformed array literals
+		}
 		return settings;
 	}
 

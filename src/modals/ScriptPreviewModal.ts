@@ -36,8 +36,8 @@ export class ScriptPreviewModal extends Modal {
 	private importedFile: TFile | null;
 	private settings: IOTOTemplateGeneratorSettings;
 	private prefix: string;
-	private folderSettings: Record<string, any>;
-	private noteSettings?: Record<string, any>;
+	private folderSettings: Record<string, unknown>;
+	private noteSettings?: Record<string, unknown>;
 	private templateName: string;
 	private targetFilePath: string;
 	private hotkey?: HotkeyEntry | null;
@@ -55,8 +55,8 @@ export class ScriptPreviewModal extends Modal {
 		usage: string,
 		type: string,
 		importedFile: TFile | null,
-		folderSettings: Record<string, any>,
-		noteSettings?: Record<string, any>,
+		folderSettings: Record<string, unknown>,
+		noteSettings?: Record<string, unknown>,
 		onSaved?: () => void,
 	) {
 		super(app);
@@ -74,7 +74,7 @@ export class ScriptPreviewModal extends Modal {
 		this.makeTemplateName();
 		this.makeTargetFilePath();
 		if (this.importedFile) {
-			HotkeyService.getTemplaterHotkey(
+			void HotkeyService.getTemplaterHotkey(
 				this.app,
 				this.importedFile.path,
 			).then((hk) => {
@@ -186,13 +186,14 @@ export class ScriptPreviewModal extends Modal {
 		if (!this.importedFile) {
 			previewSetting.addText(
 				(text) =>
-					(text
+					text
 						.setPlaceholder(this.templateName)
 						.setValue(this.templateName)
 						.onChange((value) => {
 							this.templateName = value;
 							this.makeTargetFilePath();
-						}).inputEl.style.width = "100%"),
+						})
+						.inputEl.addClass("ioto-tg-full-width"),
 			);
 			this.targetHintEl = this.contentEl.createDiv({
 				cls: "ioto-tg-target-hint",
@@ -224,7 +225,11 @@ export class ScriptPreviewModal extends Modal {
 			.addButton((btn) => {
 				btn.setButtonText(t("SCRIPT_PREVIEW_BTN_COPY")).onClick(() => {
 					const content = view.state.doc.toString();
-					navigator.clipboard.writeText(content);
+					void navigator.clipboard
+						.writeText(content)
+						.catch((error: unknown) => {
+							console.error("Failed to copy script", error);
+						});
 					new Notice(t("SCRIPT_PREVIEW_NOTICE_COPIED"));
 				});
 			})
@@ -269,6 +274,7 @@ export class ScriptPreviewModal extends Modal {
 									this.templateName,
 								),
 							);
+							this.onSaved?.();
 						}
 						this.close();
 
@@ -284,8 +290,8 @@ export class ScriptPreviewModal extends Modal {
 								try {
 									const modifiers = (hotkey.modifiers || [
 										"Alt",
-									]) as Modifier[];
-									const key = hotkey.key as string;
+									]);
+									const key = hotkey.key;
 
 									// 1. Add to Templater
 									const templaterService =
@@ -312,9 +318,12 @@ export class ScriptPreviewModal extends Modal {
 
 						// Create Switcher Template
 						if (this.type === "Selector") {
+							const rawSwitcherTemplate: unknown =
+								this.noteSettings?.template;
 							const switcherTemplateName =
-								this.noteSettings?.template || "";
-							console.log(switcherTemplateName);
+								typeof rawSwitcherTemplate === "string"
+									? rawSwitcherTemplate
+									: "";
 							if (
 								!switcherTemplateName ||
 								switcherTemplateName === "${switcherTemplate}"
@@ -396,18 +405,21 @@ export class ScriptPreviewModal extends Modal {
 
 						// Edit Switcher Template
 						if (this.type === "Switcher") {
-							const switchers =
-								this.folderSettings?.switchers || [];
+							const rawSwitchers: unknown =
+								this.folderSettings?.switchers;
+							const switchers: Array<{ template?: unknown }> =
+								Array.isArray(rawSwitchers)
+									? (rawSwitchers as Array<{
+											template?: unknown;
+										}>)
+									: [];
 							if (switchers.length) {
 								// 并行创建缺失的 note 模板
 								await Promise.all(
 									switchers.map(
-										async ({
-											template,
-										}: {
-											template: string;
-										}) => {
+										async ({ template }) => {
 											if (
+												typeof template !== "string" ||
 												!template ||
 												template.includes("${")
 											)
@@ -473,7 +485,7 @@ export class ScriptPreviewModal extends Modal {
 	}
 
 	updateHotkeyButton() {
-		if (!this.hotkeyBtn) return;
+		if (this.hotkeyBtn === undefined) return;
 
 		const btnEl = this.hotkeyBtn.buttonEl;
 		btnEl.removeClass("mod-warning");
@@ -500,12 +512,16 @@ export class ScriptPreviewModal extends Modal {
 		}
 	}
 
+	private readonly keydownHandler = (e: KeyboardEvent): void => {
+		void this.handleKeyDown(e);
+	};
+
 	startRecording() {
 		this.isRecordingHotkey = true;
 		this.updateHotkeyButton();
 		this.contentEl.ownerDocument.addEventListener(
 			"keydown",
-			this.handleKeyDown,
+			this.keydownHandler,
 		);
 	}
 
@@ -513,7 +529,7 @@ export class ScriptPreviewModal extends Modal {
 		this.isRecordingHotkey = false;
 		this.contentEl.ownerDocument.removeEventListener(
 			"keydown",
-			this.handleKeyDown,
+			this.keydownHandler,
 		);
 		this.updateHotkeyButton();
 	}
@@ -592,7 +608,7 @@ export class ScriptPreviewModal extends Modal {
 	onClose() {
 		this.contentEl.ownerDocument.removeEventListener(
 			"keydown",
-			this.handleKeyDown,
+			this.keydownHandler,
 		);
 		this.contentEl.empty();
 		this.targetHintEl = null;

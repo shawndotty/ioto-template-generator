@@ -1,13 +1,4 @@
-import {
-	App,
-	Editor,
-	MarkdownView,
-	Modal,
-	Notice,
-	Plugin,
-	TFile,
-	WorkspaceLeaf,
-} from "obsidian";
+import { Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import {
 	DEFAULT_SETTINGS,
 	IOTOTemplateGeneratorSettings,
@@ -45,9 +36,9 @@ export default class IOTOTemplateGenerator extends Plugin {
 				t("MAIN_RIBBON_GENERATOR"),
 				(evt: MouseEvent) => {
 					if (evt.shiftKey) {
-						this.activateView(true);
+						void this.activateView(true);
 					} else {
-						this.activateView();
+						void this.activateView();
 					}
 				},
 			);
@@ -79,7 +70,7 @@ export default class IOTOTemplateGenerator extends Plugin {
 				error,
 			);
 			new Notice(
-				"IOTO Template Generator: Failed to load plugin. Check console for details.",
+				t("MAIN_NOTICE_LOAD_FAILED"),
 			);
 		}
 	}
@@ -143,7 +134,7 @@ export default class IOTOTemplateGenerator extends Plugin {
 		if (openInNewWindow) {
 			const leaf = workspace.getLeaf("window");
 			await leaf.setViewState({ type, active: true });
-			workspace.revealLeaf(leaf);
+			await workspace.revealLeaf(leaf);
 			return leaf;
 		}
 
@@ -157,16 +148,16 @@ export default class IOTOTemplateGenerator extends Plugin {
 		}
 
 		// "Reveal" the leaf in case it is in a collapsed sidebar
-		workspace.revealLeaf(leaf);
+		await workspace.revealLeaf(leaf);
 		return leaf;
 	}
 
 	async loadSettings() {
-		const loadedData = await this.loadData();
+		const loadedData: unknown = await this.loadData();
 		this.settings = Object.assign(
 			{},
 			DEFAULT_SETTINGS,
-			loadedData as Partial<IOTOTemplateGeneratorSettings>,
+			loadedData as Partial<IOTOTemplateGeneratorSettings> | undefined,
 		);
 
 		// Only load from IOTO Settings if data.json does not exist (fresh install)

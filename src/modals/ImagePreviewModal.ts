@@ -20,18 +20,12 @@ export class ImagePreviewModal extends Modal {
 		const container = contentEl.createDiv({
 			cls: "image-preview-container",
 		});
-		container.style.display = "flex";
-		container.style.justifyContent = "center";
-		container.style.alignItems = "center";
 
-		const img = container.createEl("img", {
+		container.createEl("img", {
 			attr: {
 				src: this.imageUrl,
 			},
 		});
-		img.style.maxWidth = "100%";
-		img.style.maxHeight = "85vh"; // Leave some room
-		img.style.boxShadow = "0 4px 12px rgba(0,0,0,0.2)";
 	}
 
 	onClose() {

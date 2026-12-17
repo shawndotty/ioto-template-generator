@@ -37,7 +37,7 @@ export interface IotoSettings {
 	userTemplatePrefix?: string;
 
 	// Other dynamic keys
-	[key: string]: any;
+	[key: string]: unknown;
 }
 
 interface IotoSettingsPlugin {
@@ -52,14 +52,11 @@ export class IotoSettingsService {
 	 * Get the IOTO Settings plugin instance if available
 	 */
 	private getPlugin(): IotoSettingsPlugin | undefined {
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		const app = this.app as any;
-		if (!app.plugins || !app.plugins.plugins) {
-			return undefined;
-		}
-		return app.plugins.plugins["ioto-settings"] as
-			| IotoSettingsPlugin
-			| undefined;
+		const app = this.app as unknown as {
+			plugins?: { plugins?: Record<string, unknown> };
+		};
+		const plugin = app.plugins?.plugins?.["ioto-settings"];
+		return plugin as IotoSettingsPlugin | undefined;
 	}
 
 	/**
