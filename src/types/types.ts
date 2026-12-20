@@ -16,7 +16,7 @@ declare module "obsidian" {
 		};
 		plugins: {
 			plugins: {
-				[key: string]: any;
+				[key: string]: unknown;
 			};
 		};
 		dom: {
@@ -31,10 +31,10 @@ export interface TemplateOption {
 	for: Usage;
 	order: number;
 	level: Level;
-	defaultValue: any;
+	defaultValue: unknown;
 	valueType: ValueType;
 	asSelector?: boolean;
-	choices?: { label: string; value: any }[];
+	choices?: { label: string; value: unknown }[];
 	description: string;
 	example?: string;
 	imageExplain?: string;
@@ -48,7 +48,7 @@ export interface ConfigPreset {
 	usage: Usage;
 	for: TemplateType;
 	folderSettings: Record<string, string>;
-	noteSettings?: Record<string, any>;
+	noteSettings?: Record<string, unknown>;
 	createdAt: number;
 	updatedAt: number;
 }
@@ -57,5 +57,5 @@ export interface TemplateGeneratorSettings {
 	usage: Usage;
 	for: TemplateType;
 	folderSettings: Record<string, string>;
-	noteSettings?: Record<string, any>;
+	noteSettings?: Record<string, unknown>;
 }

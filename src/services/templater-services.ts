@@ -6,9 +6,27 @@ interface TemplaterPlugin {
 		templates_folder?: string;
 		user_scripts_folder?: string;
 		enabled_templates_hotkeys?: string[];
-		[key: string]: any;
+		[key: string]: unknown;
 	};
 	save_settings: () => Promise<void>;
+}
+
+interface TemplaterCore {
+	write_template_to_active_file?: (file: TFile) => Promise<void>;
+	append_template_to_active_file?: (file: TFile) => Promise<void>;
+}
+
+interface TemplaterPluginRuntime extends TemplaterPlugin {
+	addCommand(command: {
+		id: string;
+		name: string;
+		callback: () => Promise<void>;
+	}): unknown;
+	templater?: TemplaterCore;
+}
+
+interface AppCommands {
+	commands?: { findCommand(id: string): unknown };
 }
 
 export class TemplaterServices {
@@ -86,15 +104,17 @@ export class TemplaterServices {
 		if (!templater) return;
 
 		const commandId = `templater-obsidian:${templatePath}`;
+		const commands = (this.app as unknown as AppCommands).commands;
 		// Check if command already exists
-		if ((this.app as any).commands.findCommand(commandId)) return;
+		if (commands?.findCommand(commandId)) return;
 
+		const runtime = templater as unknown as TemplaterPluginRuntime;
 		// Use the plugin's addCommand to ensure correct ID prefix and context
-		(templater as any).addCommand({
+		runtime.addCommand({
 			id: templatePath,
 			name: `Insert ${templatePath}`,
 			callback: async () => {
-				const core = (templater as any).templater;
+				const core = runtime.templater;
 				if (core) {
 					const file =
 						this.app.vault.getAbstractFileByPath(templatePath);

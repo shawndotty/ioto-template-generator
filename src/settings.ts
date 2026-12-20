@@ -1,10 +1,12 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, PluginSettingTab, Setting, setIcon } from "obsidian";
 import IOTOTemplateGenerator from "./main";
-import { ConfigPreset, Usage } from "./types/types";
+import { ConfigPreset, TemplateType } from "./types/types";
 import { t } from "./lang/helpers";
-import { TabbedSettings } from "ui/tabbed-settings";
+import { TabbedSettings, resetTabInstanceCounter } from "ui/tabbed-settings";
 import { FolderPickerModal } from "ui/pickers/folder-picker";
 import { FilePickerModal } from "ui/pickers/file-picker";
+import { USAGES, collapseKey } from "./models/generator-ui";
+import type { GeneratorDraft } from "./models/generator-ui";
 
 export interface IOTOTemplateGeneratorSettings {
 	mySetting: string;
@@ -22,6 +24,7 @@ export interface IOTOTemplateGeneratorSettings {
 	selectorFolderPath: string;
 	switcherFolderPath: string;
 	noteTemplatesFolderPath: string;
+	generatorDraft?: GeneratorDraft;
 }
 
 export const DEFAULT_SETTINGS: IOTOTemplateGeneratorSettings = {
@@ -44,7 +47,8 @@ export const DEFAULT_SETTINGS: IOTOTemplateGeneratorSettings = {
 
 export class SettingTab extends PluginSettingTab {
 	plugin: IOTOTemplateGenerator;
-	private currentTabIndex = 0;
+	/** 设置页默认模板分组展开状态（仅内存，默认折叠）。 */
+	private readonly expandedGroups = new Set<string>();
 
 	private readonly seletorSettingsMap = new Map<
 		string,
@@ -68,14 +72,6 @@ export class SettingTab extends PluginSettingTab {
 		["Custom", "defaultCustomSwitcherPath"],
 	]);
 
-	private readonly templateTypes = [
-		"Input",
-		"Output",
-		"Task",
-		"Outcome",
-		"Custom",
-	];
-
 	constructor(app: App, plugin: IOTOTemplateGenerator) {
 		super(app, plugin);
 		this.plugin = plugin;
@@ -85,239 +81,268 @@ export class SettingTab extends PluginSettingTab {
 		const { containerEl } = this;
 
 		containerEl.empty();
+		containerEl.addClass("ioto-tg-settings-page");
+		resetTabInstanceCounter();
 
-		const tabbedSettings = new TabbedSettings(containerEl);
+		const tabbedSettings = new TabbedSettings(
+			containerEl,
+			"ioto-template-generator",
+		);
 
-		const tabConfigs = [
-			{
-				title: "BASIC_SETTINGS",
-				renderMethod: (content: HTMLElement) =>
-					this.renderBasicSettings(content),
+		tabbedSettings.addTab(t("BASIC_SETTINGS"), (content) =>
+			this.renderBasicSettings(content),
+		);
+		tabbedSettings.addTab(t("SETTINGS_SELECTORS_TITLE"), (content) =>
+			this.renderSelectorSettings(content),
+		);
+		tabbedSettings.addTab(t("SETTINGS_SWITCHERS_TITLE"), (content) =>
+			this.renderSwitcherSettings(content),
+		);
+	}
+
+	private renderPathSetting(
+		content: HTMLElement,
+		params: {
+			name: string;
+			desc: string;
+			placeholder: string;
+			value: string;
+			onChange: (value: string) => void;
+			onPick: (folderPath: string) => void;
+		},
+	): void {
+		new Setting(content)
+			.setName(params.name)
+			.setDesc(params.desc)
+			.setClass("ioto-tg-settings__path-setting")
+			.addText((text) =>
+				text
+					.setPlaceholder(params.placeholder)
+					.setValue(params.value)
+					.onChange((value) => params.onChange(value)),
+			)
+			.addButton((btn) =>
+				btn
+					.setIcon("folder")
+					.setTooltip(t("CHOOSE_FOLDER"))
+					.onClick(() => {
+						new FolderPickerModal(
+							this.app,
+							(folder) => params.onPick(folder.path),
+							["MyIOTO", "Templates", "Templater"],
+						).open();
+					}),
+			);
+	}
+
+	private renderBasicSettings(content: HTMLElement): void {
+		this.renderPathSetting(content, {
+			name: t("SETTINGS_SELECTORS_FOLDER_TITLE"),
+			desc: t("SETTINGS_SELECTORS_FOLDER_DESC"),
+			placeholder: t("SETTINGS_SELECTORS_FOLDER_PLACEHOLDER"),
+			value: this.plugin.settings.selectorFolderPath,
+			onChange: (value) => {
+				this.plugin.settings.selectorFolderPath = value;
+				void this.plugin.saveSettings();
 			},
-			{
-				title: "SETTINGS_SELECTORS_TITLE",
-				renderMethod: (content: HTMLElement) =>
-					this.renderSelectorSettings(content),
+			onPick: (folderPath) => {
+				this.plugin.settings.selectorFolderPath = folderPath;
+				void this.plugin.saveSettings();
+				this.display();
 			},
-			{
-				title: "SETTINGS_SWITCHERS_TITLE",
-				renderMethod: (content: HTMLElement) =>
-					this.renderSwitcherSettings(content),
-			},
-		];
-		tabConfigs.forEach((config) => {
-			const title =
-				t(config.title as any) === config.title
-					? config.title
-					: t(config.title as any);
-			tabbedSettings.addTab(title, config.renderMethod);
 		});
-		tabbedSettings.activateTab(this.currentTabIndex);
+
+		this.renderPathSetting(content, {
+			name: t("SETTINGS_SWITCHERS_FOLDER_TITLE"),
+			desc: t("SETTINGS_SWITCHERS_FOLDER_DESC"),
+			placeholder: t("SETTINGS_SWITCHERS_FOLDER_PLACEHOLDER"),
+			value: this.plugin.settings.switcherFolderPath,
+			onChange: (value) => {
+				this.plugin.settings.switcherFolderPath = value;
+				void this.plugin.saveSettings();
+			},
+			onPick: (folderPath) => {
+				this.plugin.settings.switcherFolderPath = folderPath;
+				void this.plugin.saveSettings();
+				this.display();
+			},
+		});
+
+		this.renderPathSetting(content, {
+			name: t("SETTINGS_NOTES_TEMPLATES_FOLDER_TITLE"),
+			desc: t("SETTINGS_NOTES_TEMPLATES_FOLDER_DESC"),
+			placeholder: t("SETTINGS_NOTES_TEMPLATES_FOLDER_PLACEHOLDER"),
+			value: this.plugin.settings.noteTemplatesFolderPath,
+			onChange: (value) => {
+				this.plugin.settings.noteTemplatesFolderPath = value;
+				void this.plugin.saveSettings();
+			},
+			onPick: (folderPath) => {
+				this.plugin.settings.noteTemplatesFolderPath = folderPath;
+				void this.plugin.saveSettings();
+				this.display();
+			},
+		});
 	}
 
-	private renderBasicSettings(content: HTMLElement) {
-		new Setting(content)
-			.setName(t("SETTINGS_SELECTORS_FOLDER_TITLE"))
-			.setDesc(t("SETTINGS_SELECTORS_FOLDER_DESC"))
-			.addText((text) =>
-				text
-					.setPlaceholder(t("SETTINGS_SELECTORS_FOLDER_PLACEHOLDER"))
-					.setValue(this.plugin.settings.selectorFolderPath)
-					.onChange(async (value) => {
-						this.plugin.settings.selectorFolderPath = value;
-						await this.plugin.saveSettings();
-					}),
-			)
-			.addButton((btn) =>
-				btn
-					.setIcon("folder")
-					.setTooltip(t("CHOOSE_FOLDER"))
-					.onClick(() => {
-						new FolderPickerModal(
-							this.app,
-							async (folder) => {
-								this.plugin.settings.selectorFolderPath =
-									folder.path;
-								await this.plugin.saveSettings();
-								this.currentTabIndex = 0;
-								this.display();
-							},
-							["MyIOTO", "Templates", "Templater"],
-						).open();
-					}),
-			);
-
-		new Setting(content)
-			.setName(t("SETTINGS_SWITCHERS_FOLDER_TITLE"))
-			.setDesc(t("SETTINGS_SWITCHERS_FOLDER_DESC"))
-			.addText((text) =>
-				text
-					.setPlaceholder(t("SETTINGS_SWITCHERS_FOLDER_PLACEHOLDER"))
-					.setValue(this.plugin.settings.switcherFolderPath)
-					.onChange(async (value) => {
-						this.plugin.settings.switcherFolderPath = value;
-						await this.plugin.saveSettings();
-					}),
-			)
-			.addButton((btn) =>
-				btn
-					.setIcon("folder")
-					.setTooltip(t("CHOOSE_FOLDER"))
-					.onClick(() => {
-						new FolderPickerModal(
-							this.app,
-							async (folder) => {
-								this.plugin.settings.switcherFolderPath =
-									folder.path;
-								await this.plugin.saveSettings();
-								this.currentTabIndex = 0;
-								this.display();
-							},
-							["MyIOTO", "Templates", "Templater"],
-						).open();
-					}),
-			);
-
-		new Setting(content)
-			.setName(t("SETTINGS_NOTES_TEMPLATES_FOLDER_TITLE"))
-			.setDesc(t("SETTINGS_NOTES_TEMPLATES_FOLDER_DESC"))
-			.addText((text) =>
-				text
-					.setPlaceholder(
-						t("SETTINGS_NOTES_TEMPLATES_FOLDER_PLACEHOLDER"),
-					)
-					.setValue(this.plugin.settings.noteTemplatesFolderPath)
-					.onChange(async (value) => {
-						this.plugin.settings.noteTemplatesFolderPath = value;
-						await this.plugin.saveSettings();
-					}),
-			)
-			.addButton((btn) =>
-				btn
-					.setIcon("folder")
-					.setTooltip(t("CHOOSE_FOLDER"))
-					.onClick(() => {
-						new FolderPickerModal(
-							this.app,
-							async (folder) => {
-								this.plugin.settings.noteTemplatesFolderPath =
-									folder.path;
-								await this.plugin.saveSettings();
-								this.currentTabIndex = 0;
-								this.display();
-							},
-							["MyIOTO", "Templates", "Templater"],
-						).open();
-					}),
-			);
-	}
-
-	private getSelectorSetting(templateType: string) {
+	private getSelectorSetting(templateType: string): string {
 		const key = this.seletorSettingsMap.get(templateType);
-		return key ? (this.plugin.settings[key] as string) || "" : "";
+		if (!key) return "";
+		const value: unknown = this.plugin.settings[key];
+		return typeof value === "string" ? value : "";
 	}
 
-	private setSelectorSetting(templateType: string, value: string) {
+	private setSelectorSetting(templateType: string, value: string): void {
 		const key = this.seletorSettingsMap.get(templateType);
 		if (key) {
 			(this.plugin.settings[key] as string) = value;
 		}
 	}
 
-	private setSwitcherSetting(templateType: string, value: string) {
+	private setSwitcherSetting(templateType: string, value: string): void {
 		const key = this.switcherSettingsMap.get(templateType);
 		if (key) {
 			(this.plugin.settings[key] as string) = value;
 		}
 	}
 
-	private getSwitcherSetting(templateType: string) {
+	private getSwitcherSetting(templateType: string): string {
 		const key = this.switcherSettingsMap.get(templateType);
-		return key ? (this.plugin.settings[key] as string) || "" : "";
+		if (!key) return "";
+		const value: unknown = this.plugin.settings[key];
+		return typeof value === "string" ? value : "";
 	}
 
-	private renderSelectorSettings(content: HTMLElement) {
-		this.templateTypes.forEach((templateType) => {
-			const currentValue = this.getSelectorSetting(templateType);
-			new Setting(content)
-				.setName(
-					`${t(templateType as any)}-${t("SETTINGS_SELECTORS_DEFAULT_TEMPLATE_TITLE")}`,
-				)
-				.setDesc(`${t("SETTINGS_SELECTORS_DEFAULT_TEMPLATE_DESC")}`)
+	private renderSelectorSettings(content: HTMLElement): void {
+		this.renderDefaultTemplateGroups(content, "Selector");
+	}
+
+	private renderSwitcherSettings(content: HTMLElement): void {
+		this.renderDefaultTemplateGroups(content, "Switcher");
+	}
+
+	private renderDefaultTemplateGroups(
+		content: HTMLElement,
+		kind: TemplateType,
+	): void {
+		const titleKey =
+			kind === "Selector"
+				? "SETTINGS_SELECTORS_DEFAULT_TEMPLATE_TITLE"
+				: "SETTINGS_SWITCHERS_DEFAULT_TEMPLATE_TITLE";
+		const descKey =
+			kind === "Selector"
+				? "SETTINGS_SELECTORS_DEFAULT_TEMPLATE_DESC"
+				: "SETTINGS_SWITCHERS_DEFAULT_TEMPLATE_DESC";
+		const placeholderKey =
+			kind === "Selector"
+				? "SETTINGS_SELECTORS_DEFAULT_TEMPLATE_PLACEHOLDER"
+				: "SETTINGS_SWITCHERS_DEFAULT_TEMPLATE_PLACEHOLDER";
+
+		for (const templateType of USAGES) {
+			const groupKey = collapseKey(kind, templateType);
+			const expanded = this.expandedGroups.has(groupKey);
+			const value =
+				kind === "Selector"
+					? this.getSelectorSetting(templateType)
+					: this.getSwitcherSetting(templateType);
+
+			const group = content.createDiv({
+				cls: `ioto-tg-default-group${expanded ? "" : " is-collapsed"}`,
+			});
+			const header = group.createDiv({
+				cls: "ioto-tg-default-group-header",
+				attr: {
+					role: "button",
+					tabindex: "0",
+					"aria-expanded": String(expanded),
+					"aria-label": t(templateType),
+				},
+			});
+			const title = header.createDiv({
+				cls: "ioto-tg-default-group-title",
+			});
+			const chevron = title.createSpan({
+				cls: "ioto-tg-default-group-icon",
+			});
+			setIcon(chevron, "chevron-right");
+			title.createSpan({ text: t(templateType) });
+			const summary = header.createSpan({
+				cls: "ioto-tg-default-group-summary",
+				text: value || t("SETTINGS_NOT_CONFIGURED"),
+			});
+			if (value) summary.setAttribute("title", value);
+
+			const toggle = () => {
+				const nowExpanded = !this.expandedGroups.has(groupKey);
+				if (nowExpanded) this.expandedGroups.add(groupKey);
+				else this.expandedGroups.delete(groupKey);
+				group.toggleClass("is-collapsed", !nowExpanded);
+				header.setAttribute("aria-expanded", String(nowExpanded));
+			};
+			header.onclick = toggle;
+			header.onkeydown = (evt: KeyboardEvent) => {
+				if (evt.key === "Enter" || evt.key === " ") {
+					evt.preventDefault();
+					toggle();
+				}
+			};
+
+			const body = group.createDiv({
+				cls: "ioto-tg-default-group-body",
+			});
+			new Setting(body)
+				.setName(`${t(templateType)} · ${t(titleKey)}`)
+				.setDesc(t(descKey))
+				.setClass("ioto-tg-settings__path-setting")
 				.addText((text) =>
 					text
-						.setPlaceholder(
-							`${t("SETTINGS_SELECTORS_DEFAULT_TEMPLATE_PLACEHOLDER")}`,
-						)
-						.setValue(currentValue)
-						.onChange(async (value) => {
-							this.setSelectorSetting(templateType, value);
-							await this.plugin.saveSettings();
+						.setPlaceholder(t(placeholderKey))
+						.setValue(value)
+						.onChange((newValue) => {
+							if (kind === "Selector") {
+								this.setSelectorSetting(
+									templateType,
+									newValue,
+								);
+							} else {
+								this.setSwitcherSetting(
+									templateType,
+									newValue,
+								);
+							}
+							summary.setText(
+								newValue || t("SETTINGS_NOT_CONFIGURED"),
+							);
+							summary.setAttribute("title", newValue);
+							void this.plugin.saveSettings();
 						}),
 				)
 				.addButton((btn) =>
 					btn
 						.setIcon("file")
-						.setTooltip("Choose a file")
-						.onClick(() => {
-							console.log(t(templateType as any));
-							new FilePickerModal(
-								this.app,
-								async (file) => {
-									this.setSelectorSetting(
-										templateType,
-										file.path,
-									);
-									await this.plugin.saveSettings();
-									this.currentTabIndex = 1;
-									this.display();
-								},
-								[t(templateType as any), t("Selector")],
-							).open();
-						}),
-				);
-		});
-	}
-
-	private renderSwitcherSettings(content: HTMLElement) {
-		this.templateTypes.forEach((templateType) => {
-			const currentValue = this.getSwitcherSetting(templateType);
-			new Setting(content)
-				.setName(
-					`${t(templateType as any)}-${t("SETTINGS_SWITCHERS_DEFAULT_TEMPLATE_TITLE")}`,
-				)
-				.setDesc(`${t("SETTINGS_SWITCHERS_DEFAULT_TEMPLATE_DESC")}`)
-				.addText((text) =>
-					text
-						.setPlaceholder(
-							`${t("SETTINGS_SWITCHERS_DEFAULT_TEMPLATE_PLACEHOLDER")}`,
-						)
-						.setValue(currentValue)
-						.onChange(async (value) => {
-							this.setSwitcherSetting(templateType, value);
-							await this.plugin.saveSettings();
-						}),
-				)
-				.addButton((btn) =>
-					btn
-						.setIcon("file")
-						.setTooltip("Choose a file")
+						.setTooltip(t("GENERATOR_UI_CHOOSE_FILE"))
 						.onClick(() => {
 							new FilePickerModal(
 								this.app,
-								async (file) => {
-									this.setSwitcherSetting(
-										templateType,
-										file.path,
-									);
-									await this.plugin.saveSettings();
-									this.currentTabIndex = 2;
+								(file) => {
+									if (kind === "Selector") {
+										this.setSelectorSetting(
+											templateType,
+											file.path,
+										);
+									} else {
+										this.setSwitcherSetting(
+											templateType,
+											file.path,
+										);
+									}
+									void this.plugin.saveSettings();
 									this.display();
 								},
-								[t(templateType as any), t("Switcher")],
+								[t(templateType), t(kind)],
 							).open();
 						}),
 				);
-		});
+		}
 	}
 }

@@ -32,5 +32,6 @@ export default tseslint.config(
 		"main.js",
 		"tests/**/*.test.mjs",
 		"tests/stubs/**",
+		"scripts/**",
 	]),
 );

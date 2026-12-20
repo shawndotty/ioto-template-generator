@@ -5,7 +5,6 @@ import {
 	DropdownComponent,
 	ToggleComponent,
 	TextComponent,
-	setIcon,
 } from "obsidian";
 import { ArrayEditModal } from "./ArrayEditModal";
 import { t } from "../lang/helpers";
@@ -13,21 +12,21 @@ import { t } from "../lang/helpers";
 interface ObjectItem {
 	id: string;
 	key: string;
-	value: any;
+	value: unknown;
 	type: "string" | "number" | "boolean" | "array" | "date" | "datetime";
 }
 
 export class ObjectEditModal extends Modal {
-	private data: Record<string, any>;
+	private data: Record<string, unknown>;
 	private items: ObjectItem[];
-	private onSave: (result: Record<string, any>) => void;
+	private onSave: (result: Record<string, unknown>) => void;
 	private title: string;
 
 	constructor(
 		app: App,
 		title: string,
-		data: Record<string, any>,
-		onSave: (result: Record<string, any>) => void,
+		data: Record<string, unknown>,
+		onSave: (result: Record<string, unknown>) => void,
 	) {
 		super(app);
 		this.title = title;
@@ -36,7 +35,7 @@ export class ObjectEditModal extends Modal {
 		this.items = this.parseDataToItems(this.data);
 	}
 
-	private parseDataToItems(data: Record<string, any>): ObjectItem[] {
+	private parseDataToItems(data: Record<string, unknown>): ObjectItem[] {
 		return Object.entries(data).map(([key, value]) => {
 			let type:
 				| "string"
@@ -61,7 +60,7 @@ export class ObjectEditModal extends Modal {
 			}
 
 			return {
-				id: Math.random().toString(36).substr(2, 9),
+				id: Math.random().toString(36).substring(2, 11),
 				key,
 				value,
 				type,
@@ -91,7 +90,7 @@ export class ObjectEditModal extends Modal {
 			.setButtonText(t("OBJECT_EDIT_BTN_ADD_ENTRY"))
 			.onClick(() => {
 				this.items.push({
-					id: Math.random().toString(36).substr(2, 9),
+					id: Math.random().toString(36).substring(2, 11),
 					key: "",
 					value: "",
 					type: "string",
@@ -124,10 +123,6 @@ export class ObjectEditModal extends Modal {
 
 		this.items.forEach((item, index) => {
 			const row = container.createDiv({ cls: "object-edit-row" });
-			row.style.display = "flex";
-			row.style.gap = "10px";
-			row.style.marginBottom = "10px";
-			row.style.alignItems = "center";
 
 			// Key Input
 			const keyInput = new TextComponent(row);
@@ -138,7 +133,6 @@ export class ObjectEditModal extends Modal {
 				.onChange((val) => {
 					item.key = val;
 				});
-			keyInput.inputEl.style.flex = "1";
 
 			// Type Dropdown
 			const typeDropdown = new DropdownComponent(row);
@@ -181,10 +175,6 @@ export class ObjectEditModal extends Modal {
 			const valueContainer = row.createDiv({
 				cls: "object-edit-value-container",
 			});
-			valueContainer.style.flex = "2";
-			valueContainer.style.display = "flex";
-			valueContainer.style.alignItems = "center";
-			valueContainer.style.justifyContent = "flex-end";
 
 			if (item.type === "boolean") {
 				const toggle = new ToggleComponent(valueContainer);
@@ -192,21 +182,18 @@ export class ObjectEditModal extends Modal {
 					.setValue(!!item.value)
 					.onChange((val) => (item.value = val));
 			} else if (item.type === "array") {
-				valueContainer.style.gap = "5px";
-
 				const arrayInput = new TextComponent(valueContainer);
 				arrayInput.inputEl.addClass("object-edit-value");
-				arrayInput.inputEl.style.flex = "1";
 				arrayInput
 					.setPlaceholder("[]")
 					.setValue(JSON.stringify(item.value))
 					.onChange((val) => {
 						try {
-							const parsed = JSON.parse(val);
+							const parsed: unknown = JSON.parse(val);
 							if (Array.isArray(parsed)) {
 								item.value = parsed;
 							}
-						} catch (e) {
+						} catch {
 							// Ignore invalid JSON while typing
 						}
 					});
@@ -218,7 +205,7 @@ export class ObjectEditModal extends Modal {
 						new ArrayEditModal(
 							this.app,
 							`Array for ${item.key || "key"}`,
-							item.value,
+							Array.isArray(item.value) ? item.value : [],
 							(newArray) => {
 								item.value = newArray;
 								arrayInput.setValue(JSON.stringify(newArray));
@@ -229,7 +216,6 @@ export class ObjectEditModal extends Modal {
 				const numInput = new TextComponent(valueContainer);
 				numInput.inputEl.type = "number";
 				numInput.inputEl.addClass("object-edit-value");
-				numInput.inputEl.style.width = "100%";
 				numInput
 					.setPlaceholder("0")
 					.setValue(String(item.value))
@@ -240,7 +226,6 @@ export class ObjectEditModal extends Modal {
 				const dateInput = new TextComponent(valueContainer);
 				dateInput.inputEl.type = "date";
 				dateInput.inputEl.addClass("object-edit-value");
-				dateInput.inputEl.style.width = "100%";
 
 				let val = item.value;
 				if (val instanceof Date) {
@@ -253,7 +238,6 @@ export class ObjectEditModal extends Modal {
 				const dateInput = new TextComponent(valueContainer);
 				dateInput.inputEl.type = "datetime-local";
 				dateInput.inputEl.addClass("object-edit-value");
-				dateInput.inputEl.style.width = "100%";
 
 				let val = item.value;
 				if (val instanceof Date) {
@@ -267,7 +251,6 @@ export class ObjectEditModal extends Modal {
 				// String
 				const strInput = new TextComponent(valueContainer);
 				strInput.inputEl.addClass("object-edit-value");
-				strInput.inputEl.style.width = "100%";
 				strInput
 					.setPlaceholder(t("OBJECT_EDIT_PLACEHOLDER_VALUE"))
 					.setValue(String(item.value))
@@ -289,7 +272,7 @@ export class ObjectEditModal extends Modal {
 	}
 
 	private save() {
-		const result: Record<string, any> = {};
+		const result: Record<string, unknown> = {};
 
 		for (const item of this.items) {
 			if (!item.key.trim()) continue;

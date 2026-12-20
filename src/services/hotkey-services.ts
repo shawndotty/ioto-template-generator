@@ -10,6 +10,17 @@ interface HotkeysConfig {
 	[commandId: string]: HotkeyEntry[];
 }
 
+interface HotkeyManagerLike {
+	customKeys?: Record<string, HotkeyEntry[]>;
+	setHotkeys?: (commandId: string, hotkeys: HotkeyEntry[]) => void;
+	save?: () => void;
+}
+
+interface AppInternals {
+	hotkeyManager?: HotkeyManagerLike;
+	commands?: { findCommand(id: string): unknown };
+}
+
 export class HotkeyService {
 	/**
 	 * Gets the hotkey for a Templater template from hotkeys.json
@@ -28,7 +39,7 @@ export class HotkeyService {
 		try {
 			if (await adapter.exists(hotkeysPath)) {
 				const content = await adapter.read(hotkeysPath);
-				const hotkeysConfig: HotkeysConfig = JSON.parse(content);
+				const hotkeysConfig = JSON.parse(content) as HotkeysConfig;
 
 				const commandId = `templater-obsidian:${templatePath}`;
 
@@ -59,7 +70,7 @@ export class HotkeyService {
 		try {
 			if (await adapter.exists(hotkeysPath)) {
 				const content = await adapter.read(hotkeysPath);
-				const hotkeysConfig: HotkeysConfig = JSON.parse(content);
+				const hotkeysConfig = JSON.parse(content) as HotkeysConfig;
 
 				for (const cmdId in hotkeysConfig) {
 					if (ignoreCommandId && cmdId === ignoreCommandId) continue;
@@ -96,17 +107,16 @@ export class HotkeyService {
 		key: string,
 	): Promise<void> {
 		const commandId = `templater-obsidian:${templatePath}`;
-		const hotkeyManager = (app as any).hotkeyManager;
+		const internals = app as unknown as AppInternals;
+		const hotkeyManager = internals.hotkeyManager;
 
 		if (hotkeyManager) {
 			try {
+				const customKeys = (hotkeyManager.customKeys ??= {});
 				// 1. Get existing hotkeys for this command
 				let hotkeys: HotkeyEntry[] = [];
-				if (
-					hotkeyManager.customKeys &&
-					hotkeyManager.customKeys[commandId]
-				) {
-					hotkeys = [...hotkeyManager.customKeys[commandId]];
+				if (customKeys[commandId]) {
+					hotkeys = [...customKeys[commandId]];
 				}
 
 				// 2. Check if hotkey already exists
@@ -123,29 +133,29 @@ export class HotkeyService {
 					hotkeys.push(newHotkey);
 
 					// 4. Update customKeys (Source of Truth for persistence)
-					hotkeyManager.customKeys[commandId] = hotkeys;
+					customKeys[commandId] = hotkeys;
 
 					// 5. Update runtime hotkeys (if command exists)
 					// Wait for command to be registered
 					const maxRetries = 20;
 					const retryInterval = 100;
 
-					const applyHotkey = async (attempt: number) => {
-						const command = (app as any).commands.findCommand(
+					const applyHotkey = (attempt: number): void => {
+						const command = internals.commands?.findCommand(
 							commandId,
 						);
 						if (command) {
-							if (hotkeyManager.setHotkeys) {
-								hotkeyManager.setHotkeys(commandId, hotkeys);
-							}
-							hotkeyManager.save();
+							hotkeyManager.setHotkeys?.(commandId, hotkeys);
+							hotkeyManager.save?.();
 							new Notice(
 								t("HOTKEY_APPLIED_SUCCESSFULLY", { commandId }),
 								2000,
 							);
 						} else if (attempt < maxRetries) {
 							setTimeout(
-								() => applyHotkey(attempt + 1),
+								() => {
+									applyHotkey(attempt + 1);
+								},
 								retryInterval,
 							);
 						} else {
@@ -153,7 +163,7 @@ export class HotkeyService {
 								`Command ${commandId} not found after ${maxRetries} attempts`,
 							);
 							// Even if command is not found yet, save the config
-							hotkeyManager.save();
+							hotkeyManager.save?.();
 						}
 					};
 
